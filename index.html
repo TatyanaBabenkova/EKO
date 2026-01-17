@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Эко-Алхимия — Попутчик</title>
+  <meta name="description" content="Логическая игра: соединяй элементы, чтобы восстановить экологию планеты." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root{
+      --acc: #42f5b3; /* Эко-зеленый акцент */
+      --acc-glow: rgba(66, 245, 179, 0.4);
+      --text: #e9f1ff;
+      --muted: #a8b0c7;
+      --radius: 18px;
+      --glass: rgba(255,255,255,.08);
+      --glass-hover: rgba(255,255,255,.12);
+      --shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.04);
+      --elem-size: 70px; /* Размер элементов */
+    }
+    
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    
+    body {
+      font-family: "Rubik", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1200px 700px at 80% 10%, #102e22 0%, #0b1020 55%),
+        radial-gradient(900px 500px at 10% 90%, #1f2b33 0%, #0b1020 65%);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Анимированный фон */
+    .bg-anim {
+      position: fixed; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(60vmax 40vmax at 20% 80%, rgba(66, 245, 179, 0.08), transparent 50%),
+        radial-gradient(50vmax 35vmax at 80% 20%, rgba(66, 200, 255, 0.08), transparent 50%);
+      animation: floaty 20s ease-in-out infinite alternate;
+      z-index: -1;
+    }
+    @keyframes floaty { 0% { opacity: 0.6; transform: scale(1); } 100% { opacity: 1; transform: scale(1.1); } }
+
+    /* --- UI STRUCTURE --- */
+    header {
+      flex: 0 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 20px;
+      background: rgba(11, 16, 32, 0.6);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+      z-index: 10;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon { 
+      width: 36px; height: 36px; border-radius: 10px; 
+      background: linear-gradient(135deg, #42f5b3, #2fa4ff);
+      box-shadow: 0 0 15px var(--acc-glow);
+      display: grid; place-items: center; font-size: 20px;
+    }
+    h1 { font-size: 18px; margin: 0; font-weight: 600; letter-spacing: 0.5px; }
+    .score { font-size: 14px; color: var(--muted); }
+    .score b { color: var(--acc); font-size: 16px; margin-left: 4px; }
+
+    /* Основная рабочая область */
+    .game-area {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    .hint-text {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      color: rgba(255,255,255,0.05);
+      font-weight: 700; font-size: 4vh;
+      pointer-events: none; text-transform: uppercase;
+      text-align: center; padding: 20px;
+    }
+
+    /* Панель элементов (Инвентарь) */
+    .inventory {
+      flex: 0 0 130px;
+      background: var(--glass);
+      backdrop-filter: blur(15px);
+      border-top: 1px solid rgba(255,255,255,0.1);
+      padding: 10px 0;
+      display: flex;
+      flex-direction: column;
+      z-index: 20;
+      transition: transform 0.3s ease;
+    }
+    .inv-header {
+      padding: 0 20px 8px;
+      font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted);
+      display: flex; justify-content: space-between;
+      cursor: pointer;
+    }
+    .inv-list {
+      flex: 1;
+      display: flex;
+      gap: 12px;
+      padding: 0 20px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scroll-behavior: smooth;
+    }
+    /* Скроллбар */
+    .inv-list::-webkit-scrollbar { height: 4px; }
+    .inv-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }
+
+    /* Кнопка сброса */
+    .btn-reset {
+      background: none; border: 1px solid rgba(255,255,255,0.1);
+      color: var(--muted); padding: 4px 10px; border-radius: 99px;
+      font-size: 10px; cursor: pointer; transition: 0.2s;
+    }
+    .btn-reset:hover { background: rgba(255,255,255,0.1); color: #fff; }
+
+    /* --- ELEMENTS (Игровые фишки) --- */
+    .el-wrap {
+      width: 70px; height: 90px;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      cursor: grab;
+      position: relative;
+      flex-shrink: 0;
+      transition: transform 0.1s;
+    }
+    .el-circle {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(255,255,255,0.1), rgba(255,255,255,0.02));
+      border: 1px solid rgba(255,255,255,0.15);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      display: grid; place-items: center;
+      font-size: 28px;
+      transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    .el-name {
+      margin-top: 6px;
+      font-size: 10px; font-weight: 500;
+      text-align: center;
+      color: #cfe6ff;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+      max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    }
+    
+    /* Состояние элемента на поле (Draggable) */
+    .el-draggable {
+      position: absolute;
+      z-index: 5;
+      touch-action: none; /* Важно для мобильных */
+    }
+    .el-draggable .el-circle {
+      background: rgba(22, 32, 50, 0.8);
+      backdrop-filter: blur(4px);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.4), inset 0 0 0 1px rgba(255,255,255,0.2);
+    }
+    .el-draggable.dragging { z-index: 100; cursor: grabbing; scale: 1.15; }
+    .el-draggable.dragging .el-circle { border-color: var(--acc); box-shadow: 0 0 20px var(--acc-glow); }
+    
+    /* Анимация появления нового */
+    @keyframes pop {
+      0% { transform: scale(0) rotate(-45deg); opacity: 0; }
+      50% { transform: scale(1.2); }
+      100% { transform: scale(1) rotate(0); opacity: 1; }
+    }
+    .el-new { animation: pop 0.5s ease forwards; }
+    .el-new .el-circle { box-shadow: 0 0 0 3px var(--acc), 0 0 30px var(--acc); background: var(--acc); color: #000; }
+
+    /* Уведомление об открытии */
+    .notification {
+      position: fixed; top: 80px; left: 50%; transform: translateX(-50%) translateY(-20px);
+      background: rgba(66, 245, 179, 0.15);
+      border: 1px solid var(--acc);
+      padding: 10px 24px; border-radius: 99px;
+      color: #fff; font-weight: 600;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+      backdrop-filter: blur(10px);
+      pointer-events: none; opacity: 0;
+      transition: 0.3s; z-index: 200;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .notification.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* Для мобильных - инвентарь компактнее */
+    @media (max-width: 600px) {
+      .inventory { height: 110px; }
+      .el-wrap { width: 60px; }
+      .el-circle { width: 48px; height: 48px; font-size: 24px; }
+    }
+
+  </style>
+</head>
+<body>
+
+  <div class="bg-anim"></div>
+
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🌱</div>
+      <div>
+        <h1>Эко-Алхимия</h1>
+      </div>
+    </div>
+    <div class="score">Открыто: <b id="scoreVal">4/16</b></div>
+  </header>
+
+  <div class="game-area" id="board">
+    <div class="hint-text">Перетаскивай и соединяй</div>
+  </div>
+
+  <div class="inventory">
+    <div class="inv-header">
+      <span>Библиотека элементов</span>
+      <button class="btn-reset" onclick="game.clearBoard()">Очистить поле</button>
+    </div>
+    <div class="inv-list" id="inventoryList">
+      </div>
+  </div>
+
+  <div class="notification" id="notify">
+    <span>Новый элемент!</span>
+  </div>
+
+  <script>
+    /* --- DATA: Элементы и Рецепты --- */
+    // Ты можешь добавлять сюда свои идеи
+    const DB = {
+      elements: {
+        // Базовые (Tier 0)
+        "fire":  { id: "fire",  name: "Огонь",  emoji: "🔥", tier: 0 },
+        "water": { id: "water", name: "Вода",   emoji: "💧", tier: 0 },
+        "earth": { id: "earth", name: "Земля",  emoji: "🌍", tier: 0 },
+        "air":   { id: "air",   name: "Воздух", emoji: "💨", tier: 0 },
+
+        // Tier 1
+        "steam": { id: "steam", name: "Пар",    emoji: "🌫️", tier: 1 },
+        "rain":  { id: "rain",  name: "Дождь",  emoji: "🌧️", tier: 1 },
+        "plant": { id: "plant", name: "Росток", emoji: "🌱", tier: 1 },
+        "sun":   { id: "sun",   name: "Солнце", emoji: "☀️", tier: 1 }, // Добавим как открытие? Или базу. Пусть будет открытие.
+        "dust":  { id: "dust",  name: "Пыль",   emoji: "🌫️", tier: 1 },
+        "energy":{ id: "energy",name: "Энергия",emoji: "⚡", tier: 1 },
+
+        // Tier 2 (Эко тематика)
+        "tree":   { id: "tree",   name: "Дерево",  emoji: "🌳", tier: 2 },
+        "cloud":  { id: "cloud",  name: "Облако",  emoji: "☁️", tier: 2 },
+        "mud":    { id: "mud",    name: "Грязь",   emoji: "💩", tier: 2 }, // Временно грязь
+        "wind":   { id: "wind",   name: "Ветер",   emoji: "🌬️", tier: 2 },
+
+        // Tier 3 (Продвинутые)
+        "forest":   { id: "forest",   name: "Лес",       emoji: "🌲", tier: 3 },
+        "solar":    { id: "solar",    name: "Панель",    emoji: "🔋", tier: 3 },
+        "windmill": { id: "windmill", name: "Ветряк",    emoji: "🎡", tier: 3 },
+        "flower":   { id: "flower",   name: "Цветок",    emoji: "🌺", tier: 3 },
+        
+        // Final
+        "planet":   { id: "planet",   name: "Эко-Мир",   emoji: "🏡", tier: 4 }
+      },
+      recipes: [
+        // Рецепты: массив из двух id компонентов и результата
+        [["water", "fire"], "steam"],
+        [["water", "air"], "rain"],
+        [["earth", "rain"], "plant"],
+        [["earth", "water"], "mud"],
+        [["fire", "air"], "energy"],
+        [["air", "earth"], "dust"],
+        [["steam", "air"], "cloud"],
+        
+        // Получение солнца (магия огня и энергии)
+        [["fire", "energy"], "sun"],
+        
+        // Растения
+        [["plant", "sun"], "tree"],
+        [["plant", "rain"], "flower"],
+        [["tree", "tree"], "forest"],
+        
+        // Эко технологии
+        [["sun", "energy"], "solar"],
+        [["air", "energy"], "wind"], // Ветер как энергия
+        [["wind", "energy"], "windmill"], // Или ветер+металл (упростим)
+        
+        // Финал
+        [["forest", "solar"], "planet"],
+        [["forest", "windmill"], "planet"]
+      ]
+    };
+
+    /* --- GAME ENGINE --- */
+    class Game {
+      constructor() {
+        this.discovered = new Set(["fire", "water", "earth", "air"]); // Стартовый набор
+        this.boardEl = document.getElementById('board');
+        this.invEl = document.getElementById('inventoryList');
+        this.draggedEl = null;
+        this.offset = { x: 0, y: 0 };
+        this.instances = []; // Активные элементы на доске
+
+        this.init();
+      }
+
+      init() {
+        this.renderInventory();
+        this.updateScore();
+        
+        // Глобальные слушатели для drag&drop
+        document.addEventListener('pointermove', (e) => this.onPointerMove(e));
+        document.addEventListener('pointerup', (e) => this.onPointerUp(e));
+      }
+
+      createElHTML(id, isInventory = false) {
+        const data = DB.elements[id];
+        const wrap = document.createElement('div');
+        wrap.className = isInventory ? 'el-wrap' : 'el-wrap el-draggable';
+        wrap.innerHTML = `
+          <div class="el-circle">${data.emoji}</div>
+          <div class="el-name">${data.name}</div>
+        `;
+        if (isInventory) {
+          wrap.addEventListener('click', () => this.spawnElement(id));
+        } else {
+          wrap.dataset.id = id;
+          wrap.addEventListener('pointerdown', (e) => this.onPointerDown(e, wrap));
+        }
+        return wrap;
+      }
+
+      renderInventory() {
+        this.invEl.innerHTML = '';
+        // Сортируем: сначала базовые, потом новые
+        const list = Array.from(this.discovered).sort((a,b) => {
+          return DB.elements[a].tier - DB.elements[b].tier || a.localeCompare(b);
+        });
+
+        list.forEach(id => {
+          this.invEl.appendChild(this.createElHTML(id, true));
+        });
+      }
+
+      spawnElement(id, x, y) {
+        const el = this.createElHTML(id);
+        
+        // Если координаты не заданы, спавним в центре случайно
+        if (!x || !y) {
+          const rect = this.boardEl.getBoundingClientRect();
+          x = rect.width / 2 + (Math.random() * 40 - 20);
+          y = rect.height / 2 + (Math.random() * 40 - 20);
+        }
+
+        // Центрируем
+        el.style.left = (x - 35) + 'px'; // 35 - половина ширины
+        el.style.top = (y - 45) + 'px'; // 45 - половина высоты
+
+        this.boardEl.appendChild(el);
+        this.instances.push(el);
+
+        // Анимация появления
+        el.classList.add('el-new');
+        setTimeout(() => el.classList.remove('el-new'), 500);
+      }
+
+      clearBoard() {
+        this.boardEl.innerHTML = '<div class="hint-text">Перетаскивай и соединяй</div>';
+        this.instances = [];
+      }
+
+      /* --- DRAG LOGIC --- */
+      onPointerDown(e, el) {
+        e.preventDefault(); // Блокируем скролл на мобильных
+        this.draggedEl = el;
+        el.classList.add('dragging');
+        
+        // Поднимаем наверх
+        this.boardEl.appendChild(el); 
+
+        // Вычисляем смещение курсора относительно элемента
+        const rect = el.getBoundingClientRect();
+        this.offset.x = e.clientX - rect.left;
+        this.offset.y = e.clientY - rect.top;
+      }
+
+      onPointerMove(e) {
+        if (!this.draggedEl) return;
+        e.preventDefault();
+
+        const boardRect = this.boardEl.getBoundingClientRect();
+        let x = e.clientX - boardRect.left - this.offset.x;
+        let y = e.clientY - boardRect.top - this.offset.y;
+
+        this.draggedEl.style.left = x + 'px';
+        this.draggedEl.style.top = y + 'px';
+        
+        // Подсветка при наведении (Collision hint)
+        this.checkCollision(this.draggedEl, true);
+      }
+
+      onPointerUp(e) {
+        if (!this.draggedEl) return;
+        
+        const el = this.draggedEl;
+        el.classList.remove('dragging');
+        this.draggedEl = null;
+
+        // Финальная проверка соединения
+        this.checkCollision(el, false);
+      }
+
+      checkCollision(activeEl, isHover) {
+        const r1 = activeEl.getBoundingClientRect();
+        const center1 = { x: r1.left + r1.width/2, y: r1.top + r1.height/2 };
+        
+        let target = null;
+        let minDist = 60; // Дистанция срабатывания
+
+        // Ищем ближайший элемент
+        for (let other of this.instances) {
+          if (other === activeEl) continue;
+          const r2 = other.getBoundingClientRect();
+          const center2 = { x: r2.left + r2.width/2, y: r2.top + r2.height/2 };
+          const dist = Math.hypot(center1.x - center2.x, center1.y - center2.y);
+
+          if (dist < minDist) {
+            target = other;
+            break; // Нашли пересечение
+          }
+        }
+
+        if (isHover) {
+          // Тут можно добавить визуальный эффект притягивания (пока опустим для простоты)
+          return;
+        }
+
+        if (target) {
+          this.tryCombine(activeEl, target);
+        }
+      }
+
+      tryCombine(el1, el2) {
+        const id1 = el1.dataset.id;
+        const id2 = el2.dataset.id;
+
+        // Ищем рецепт (в обе стороны)
+        const result = DB.recipes.find(r => 
+          (r[0][0] === id1 && r[0][1] === id2) || 
+          (r[0][0] === id2 && r[0][1] === id1)
+        );
+
+        if (result) {
+          // УСПЕХ!
+          const newId = result[1];
+          const rect = el1.getBoundingClientRect();
+          // Точка спавна нового элемента (между двумя старыми)
+          // Преобразуем глобальные координаты в координаты внутри board
+          const boardRect = this.boardEl.getBoundingClientRect();
+          const midX = (rect.left - boardRect.left) + 35;
+          const midY = (rect.top - boardRect.top) + 45;
+
+          // Удаляем старые
+          el1.remove();
+          el2.remove();
+          this.instances = this.instances.filter(e => e !== el1 && e !== el2);
+
+          // Создаем новый
+          this.spawnElement(newId, midX, midY);
+
+          // Проверяем, открыт ли впервые
+          if (!this.discovered.has(newId)) {
+            this.discovered.add(newId);
+            this.renderInventory();
+            this.updateScore();
+            this.showNotification(DB.elements[newId]);
+          }
+          
+          this.spawnParticles(midX, midY, DB.elements[newId].emoji);
+
+        } else {
+          // НЕУДАЧА (просто анимация отталкивания)
+          this.shake(el1);
+          this.shake(el2);
+        }
+      }
+
+      shake(el) {
+        el.animate([
+          { transform: 'translateX(0)' },
+          { transform: 'translateX(-5px)' },
+          { transform: 'translateX(5px)' },
+          { transform: 'translateX(0)' }
+        ], { duration: 200 });
+      }
+
+      updateScore() {
+        const total = Object.keys(DB.elements).length;
+        const current = this.discovered.size;
+        document.getElementById('scoreVal').innerText = `${current}/${total}`;
+      }
+
+      showNotification(elemData) {
+        const not = document.getElementById('notify');
+        not.innerHTML = `<span>Открыто: ${elemData.emoji} ${elemData.name}</span>`;
+        not.classList.add('show');
+        setTimeout(() => not.classList.remove('show'), 2000);
+      }
+
+      /* Красивые частицы при успехе */
+      spawnParticles(x, y, char) {
+        for(let i=0; i<8; i++) {
+          const p = document.createElement('div');
+          p.style.cssText = `
+            position: absolute; left: ${x}px; top: ${y}px;
+            pointer-events: none; font-size: 20px; z-index: 101;
+            transition: 0.8s ease-out; opacity: 1;
+          `;
+          p.innerText = Math.random() > 0.5 ? char : '✨';
+          this.boardEl.appendChild(p);
+
+          // Random direction
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 50 + Math.random() * 50;
+          
+          requestAnimationFrame(() => {
+            p.style.transform = `translate(${Math.cos(angle)*dist}px, ${Math.sin(angle)*dist}px) scale(0)`;
+            p.style.opacity = 0;
+          });
+
+          setTimeout(() => p.remove(), 800);
+        }
+      }
+    }
+
+    // Запуск игры
+    const game = new Game();
+
+  </script>
+</body>
+</html>
